@@ -737,7 +737,11 @@ function extractIdspayRcData(json) {
     json.result?.data
   ];
   for (const c of candidates) {
-    if (c && typeof c === 'object' && (c.rc_number || c.vehicle_num || c.owner_name || c.maker_model)) {
+    if (
+      c &&
+      typeof c === 'object' &&
+      (c.rc_number || c.vehicleNumber || c.vehicle_num || c.regNo || c.owner_name || c.owner || c.maker_model || c.model)
+    ) {
       return c;
     }
   }
@@ -1521,6 +1525,8 @@ app.post('/api/admin/direct-download', async (req, res) => {
     res.setHeader('Content-Disposition', `attachment; filename="${fileName.replace(/"/g, '')}"`);
     res.send(pdfBuffer);
   } catch (err) {
+    console.error("[Direct Download PDF Error]:", err);
+    console.error("[Direct Download PDF Error]:", err);
     res.status(500).json({ error: 'PDF generation failed: ' + err.message });
   }
 });
