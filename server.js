@@ -79,6 +79,15 @@ const razorpay = new Razorpay({
 const SUREPASS_BASE_URL = process.env.SUREPASS_BASE_URL || 'https://kyc-api.surepass.app';
 const SUREPASS_BEARER_TOKEN = process.env.SUREPASS_BEARER_TOKEN || '';
 
+// =====================================================================
+// IDSPAY RC PRO FALLBACK CONFIG (RC ONLY)
+// =====================================================================
+const IDSPAY_RC_BASE_URL = process.env.IDSPAY_RC_BASE_URL || 'https://javabackend.idspay.in/api/v1/prod';
+const IDSPAY_RC_API_ID = process.env.IDSPAY_RC_API_ID || '';
+const IDSPAY_RC_API_KEY = process.env.IDSPAY_RC_API_KEY || '';
+const IDSPAY_RC_TOKEN_ID = process.env.IDSPAY_RC_TOKEN_ID || '';
+const IDSPAY_RC_TIMEOUT_MS = Number(process.env.IDSPAY_RC_TIMEOUT_MS || 8000);
+
 async function fetchWithTimeout(resource, options = {}) {
   const { timeout = 12000, ...rest } = options;
   const controller = new AbortController();
@@ -654,6 +663,102 @@ async function generateSignaturePng(fullName) {
   }
 }
 
+function buildFormattedRc(d, lookupKey) {
+  let normalizedBody = String(d.body_type || d.bodyType || 'SEDAN').trim();
+  if (/SOLO/i.test(normalizedBody)) normalizedBody = 'SOLO';
+
+  let normalizedColor = String(d.color || '').trim()
+    .replace(/ELECTRONIC\s+ORANGE/i, 'E. ORANGE')
+    .replace(/METALLIC\s+/i, 'MET. ')
+    .replace(/ELECTRONIC\s+/i, 'E. ');
+
+  let rawAddr = String(d.present_address || d.permanent_address || d.address || '').trim();
+  rawAddr = rawAddr.replace(/^[\s,./-]+/, '').trim();
+
+  if (!rawAddr || /^\d{6}$/.test(rawAddr)) {
+    const split = d.split_address || {};
+    const parts = [
+      split.address_line,
+      split.city || split.district,
+      split.state,
+      split.pincode
+    ].filter(Boolean);
+    rawAddr = parts.join(', ').trim();
+  }
+
+  return {
+    regNo: d.rc_number || d.vehicle_num || d.regNo || lookupKey,
+    regDate: formatDateDisplay(d.registration_date || d.regDate || ''),
+    chassisNo: d.vehicle_chasi_number || d.chassis_number || d.chassisNo || '',
+    engineNo: d.vehicle_engine_number || d.engine_number || d.engineNo || '',
+    maker: d.maker_description || d.maker_model || d.maker || '',
+    model: d.maker_model || d.model || '',
+    bodyType: normalizedBody,
+    wheelBase: String(d.wheelbase || d.wheelBase || '0'),
+    mfgDate: d.manufacturing_date || d.mfgDate || '',
+    fuel: String(d.fuel_type || d.fuel || 'PETROL').toUpperCase(),
+    validUpto: formatDateDisplay(d.fit_up_to || d.validUpto || ''),
+    taxUpto: d.tax_upto || d.taxUpto || 'LTT',
+    owner: d.owner_name || d.owner || '',
+    swd: d.father_name || d.swd || 'NA',
+    address: enrichAddress(rawAddr, d.registered_at || d.rto, lookupKey),
+    ownerSerial: String(d.owner_number || d.ownerSerial || '01').padStart(2, '0'),
+    color: normalizedColor,
+    vehicleClassFull: d.vehicle_category_description || d.vehicle_category || d.vehicleClassFull || 'Motor Car (LMV)',
+    cylinders: String(d.no_cylinders || d.cylinders || '4'),
+    unladenWt: String(d.unladen_weight || d.unladenWt || '0'),
+    ladenWt: String(d.vehicle_gross_weight || d.ladenWt || '0'),
+    horsePower: String(d.horse_power || d.horsePower || '0'),
+    seating: String(d.seat_capacity || d.seating || '5'),
+    stdgSlpr: `${d.standing_capacity || 0} / ${d.sleeper_capacity || 0}`,
+    cubicCap: String(d.cubic_capacity || d.cubicCap || '0'),
+    rto: d.registered_at || d.rto || 'TRANSPORT DEPARTMENT',
+    emissionNorms: d.norms_type || d.emissionNorms || 'BHARAT STAGE VI',
+    financer: d.financer || ''
+  };
+}
+
+function extractIdspayRcData(json) {
+  if (!json || typeof json !== 'object') return null;
+  const candidates = [
+    json.data,
+    json.result,
+    json.data?.data,
+    json.data?.rc_data,
+    json.result?.data
+  ];
+  for (const c of candidates) {
+    if (c && typeof c === 'object' && (c.rc_number || c.vehicle_num || c.owner_name || c.maker_model)) {
+      return c;
+    }
+  }
+  return null;
+}
+
+async function fetchRcFromIdspay(lookupKey) {
+  if (!IDSPAY_RC_API_ID || !IDSPAY_RC_API_KEY || !IDSPAY_RC_TOKEN_ID) return null;
+
+  const url = `${String(IDSPAY_RC_BASE_URL).replace(/\/+$/, '')}/srv3/rc-pro`;
+  const resp = await fetchWithTimeout(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      api_id: IDSPAY_RC_API_ID,
+      api_key: IDSPAY_RC_API_KEY,
+      token_id: IDSPAY_RC_TOKEN_ID,
+      vehicle_num: lookupKey
+    }),
+    timeout: IDSPAY_RC_TIMEOUT_MS
+  });
+
+  if (!resp.ok) return null;
+  const json = await resp.json();
+  const raw = extractIdspayRcData(json);
+  if (!raw) return null;
+
+  return buildFormattedRc(raw, lookupKey);
+}
+
 async function getVehicleOrDlRecord(docType, rawTargetNumber, dob) {
   const lookupKey = String(rawTargetNumber || '').replace(/[^A-Z0-9]/g, '').toUpperCase();
 
@@ -675,94 +780,58 @@ async function getVehicleOrDlRecord(docType, rawTargetNumber, dob) {
     }
   } catch (dbErr) {}
 
-  if (!SUREPASS_BEARER_TOKEN) {
-    return null;
-  }
-
   try {
-   if (docType === 'RC') {
-     let resp = await fetchWithTimeout(`${SUREPASS_BASE_URL}/api/v1/rc/rc-full`, {
-       method: 'POST',
-       headers: {
-         'Content-Type': 'application/json',
-         'Authorization': `Bearer ${SUREPASS_BEARER_TOKEN}`
-       },
-       body: JSON.stringify({ id_number: lookupKey }),
-       timeout: 12000
-     });
+    if (docType === 'RC') {
+      let formattedRc = null;
 
-     let json = await resp.json();
+      if (SUREPASS_BEARER_TOKEN) {
+        try {
+          const resp = await fetchWithTimeout(`${SUREPASS_BASE_URL}/api/v1/rc/rc-full`, {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'Authorization': `Bearer ${SUREPASS_BEARER_TOKEN}`
+            },
+            body: JSON.stringify({ id_number: lookupKey }),
+            timeout: 12000
+          });
+          const json = await resp.json();
+          if (resp.ok && json.success && json.data) {
+            formattedRc = buildFormattedRc(json.data, lookupKey);
+          }
+        } catch (surepassErr) {
+          console.warn('[RC Surepass Error]:', surepassErr.message);
+        }
+      }
 
-     if (!resp.ok || !json.success || !json.data) {
-       return null;
-     }
+      if (!formattedRc) {
+        try {
+          formattedRc = await fetchRcFromIdspay(lookupKey);
+        } catch (idspayErr) {
+          console.warn('[RC IDSPay Fallback Error]:', idspayErr.message);
+        }
+      }
 
-     const d = json.data;
-     let normalizedBody = String(d.body_type || 'SEDAN').trim();
-     if (/SOLO/i.test(normalizedBody)) normalizedBody = 'SOLO';
+      if (!formattedRc) {
+        return null;
+      }
 
-     let normalizedColor = String(d.color || '').trim()
-       .replace(/ELECTRONIC\s+ORANGE/i, 'E. ORANGE')
-       .replace(/METALLIC\s+/i, 'MET. ')
-       .replace(/ELECTRONIC\s+/i, 'E. ');
+      pool.query(
+        `INSERT INTO documents_cache (doc_type, lookup_key, raw_data, updated_at)
+         VALUES ($1, $2, $3, NOW())
+         ON CONFLICT (lookup_key)
+         DO UPDATE SET raw_data = EXCLUDED.raw_data, updated_at = NOW()`,
+        [docType, lookupKey, JSON.stringify(formattedRc)]
+      ).catch(() => {});
 
-     let rawSurepassAddr = String(d.present_address || d.permanent_address || '').trim();
-     rawSurepassAddr = rawSurepassAddr.replace(/^[\s,./-]+/, '').trim();
-
-     if (!rawSurepassAddr || /^\d{6}$/.test(rawSurepassAddr)) {
-       const split = d.split_address || {};
-       const parts = [
-         split.address_line,
-         split.city || split.district,
-         split.state,
-         split.pincode
-       ].filter(Boolean);
-       rawSurepassAddr = parts.join(', ').trim();
-     }
-
-     const formattedRc = {
-       regNo: d.rc_number || lookupKey,
-       regDate: formatDateDisplay(d.registration_date || ''),
-       chassisNo: d.vehicle_chasi_number || '',
-       engineNo: d.vehicle_engine_number || '',
-       maker: d.maker_description || d.maker_model || '',
-       model: d.maker_model || '',
-       bodyType: normalizedBody,
-       wheelBase: String(d.wheelbase || '0'),
-       mfgDate: d.manufacturing_date || '',
-       fuel: String(d.fuel_type || 'PETROL').toUpperCase(),
-       validUpto: formatDateDisplay(d.fit_up_to || ''),
-       taxUpto: d.tax_upto || 'LTT',
-       owner: d.owner_name || '',
-       swd: d.father_name || 'NA',
-       address: enrichAddress(rawSurepassAddr, d.registered_at, lookupKey),
-       ownerSerial: String(d.owner_number || '01').padStart(2, '0'),
-       color: normalizedColor,
-       vehicleClassFull: d.vehicle_category_description || d.vehicle_category || 'Motor Car (LMV)',
-       cylinders: String(d.no_cylinders || '4'),
-       unladenWt: String(d.unladen_weight || '0'),
-       ladenWt: String(d.vehicle_gross_weight || '0'),
-       horsePower: String(d.horse_power || '0'),
-       seating: String(d.seat_capacity || '5'),
-       stdgSlpr: `${d.standing_capacity || 0} / ${d.sleeper_capacity || 0}`,
-       cubicCap: String(d.cubic_capacity || '0'),
-       rto: d.registered_at || 'TRANSPORT DEPARTMENT',
-       emissionNorms: d.norms_type || 'BHARAT STAGE VI',
-       financer: d.financer || ''
-     };
-
-     pool.query(
-       `INSERT INTO documents_cache (doc_type, lookup_key, raw_data, updated_at)
-        VALUES ($1, $2, $3, NOW())
-        ON CONFLICT (lookup_key)
-        DO UPDATE SET raw_data = EXCLUDED.raw_data, updated_at = NOW()`,
-       [docType, lookupKey, JSON.stringify(formattedRc)]
-     ).catch(() => {});
-
-     mockDatabase[lookupKey] = formattedRc;
-     return formattedRc;
+      mockDatabase[lookupKey] = formattedRc;
+      return formattedRc;
 
     } else if (docType === 'DL') {
+      if (!SUREPASS_BEARER_TOKEN) {
+        return null;
+      }
+
       const cleanDob = normalizeDob(dob);
 
       let resp;
