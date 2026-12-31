@@ -667,12 +667,15 @@ function buildFormattedRc(d, lookupKey) {
   let normalizedBody = String(d.body_type || d.bodyType || 'SEDAN').trim();
   if (/SOLO/i.test(normalizedBody)) normalizedBody = 'SOLO';
 
-  let normalizedColor = String(d.color || '').trim()
+  const rawColor = d.color || d.vehicleColour || '';
+  let normalizedColor = String(rawColor).trim()
     .replace(/ELECTRONIC\s+ORANGE/i, 'E. ORANGE')
     .replace(/METALLIC\s+/i, 'MET. ')
     .replace(/ELECTRONIC\s+/i, 'E. ');
 
-  let rawAddr = String(d.present_address || d.permanent_address || d.address || '').trim();
+  let rawAddr = String(
+    d.present_address || d.presentAddress || d.permanent_address || d.permanentAddress || d.address || ''
+  ).trim();
   rawAddr = rawAddr.replace(/^[\s,./-]+/, '').trim();
 
   if (!rawAddr || /^\d{6}$/.test(rawAddr)) {
@@ -686,35 +689,41 @@ function buildFormattedRc(d, lookupKey) {
     rawAddr = parts.join(', ').trim();
   }
 
+  const rawMaker = d.maker_description || d.vehicleManufacturerName || d.maker_model || d.maker || '';
+  const rawModel = d.maker_model || d.model || '';
+  const rawFuel = d.fuel_type || d.type || d.fuel || 'PETROL';
+  const rawRto = d.registered_at || d.regAuthority || d.rto || 'TRANSPORT DEPARTMENT';
+  const rawFinancer = d.financer || (d.financed ? (d.rcFinancer || '') : '');
+
   return {
-    regNo: d.rc_number || d.vehicle_num || d.regNo || lookupKey,
+    regNo: d.rc_number || d.vehicleNumber || d.vehicle_num || d.regNo || lookupKey,
     regDate: formatDateDisplay(d.registration_date || d.regDate || ''),
-    chassisNo: d.vehicle_chasi_number || d.chassis_number || d.chassisNo || '',
-    engineNo: d.vehicle_engine_number || d.engine_number || d.engineNo || '',
-    maker: d.maker_description || d.maker_model || d.maker || '',
-    model: d.maker_model || d.model || '',
+    chassisNo: d.vehicle_chasi_number || d.chassis || d.chassis_number || d.chassisNo || '',
+    engineNo: d.vehicle_engine_number || d.engine || d.engine_number || d.engineNo || '',
+    maker: rawMaker,
+    model: rawModel,
     bodyType: normalizedBody,
     wheelBase: String(d.wheelbase || d.wheelBase || '0'),
-    mfgDate: d.manufacturing_date || d.mfgDate || '',
-    fuel: String(d.fuel_type || d.fuel || 'PETROL').toUpperCase(),
-    validUpto: formatDateDisplay(d.fit_up_to || d.validUpto || ''),
-    taxUpto: d.tax_upto || d.taxUpto || 'LTT',
+    mfgDate: d.manufacturing_date || d.vehicleManufacturingMonthYear || d.mfgDate || '',
+    fuel: String(rawFuel).toUpperCase(),
+    validUpto: formatDateDisplay(d.fit_up_to || d.rcExpiryDate || d.validUpto || ''),
+    taxUpto: d.tax_upto || d.vehicleTaxUpto || d.taxUpto || 'LTT',
     owner: d.owner_name || d.owner || '',
-    swd: d.father_name || d.swd || 'NA',
-    address: enrichAddress(rawAddr, d.registered_at || d.rto, lookupKey),
-    ownerSerial: String(d.owner_number || d.ownerSerial || '01').padStart(2, '0'),
+    swd: d.father_name || d.ownerFatherName || d.swd || 'NA',
+    address: enrichAddress(rawAddr, rawRto, lookupKey),
+    ownerSerial: String(d.owner_number || d.ownerCount || d.ownerSerial || '01').padStart(2, '0'),
     color: normalizedColor,
-    vehicleClassFull: d.vehicle_category_description || d.vehicle_category || d.vehicleClassFull || 'Motor Car (LMV)',
-    cylinders: String(d.no_cylinders || d.cylinders || '4'),
-    unladenWt: String(d.unladen_weight || d.unladenWt || '0'),
-    ladenWt: String(d.vehicle_gross_weight || d.ladenWt || '0'),
+    vehicleClassFull: d.vehicle_category_description || d.vehicleClass || d.vehicle_category || d.vehicleClassFull || 'Motor Car (LMV)',
+    cylinders: String(d.no_cylinders || d.vehicleCylindersNo || d.cylinders || '4'),
+    unladenWt: String(d.unladen_weight || d.unladenWeight || d.unladenWt || '0'),
+    ladenWt: String(d.vehicle_gross_weight || d.grossVehicleWeight || d.ladenWt || '0'),
     horsePower: String(d.horse_power || d.horsePower || '0'),
-    seating: String(d.seat_capacity || d.seating || '5'),
-    stdgSlpr: `${d.standing_capacity || 0} / ${d.sleeper_capacity || 0}`,
-    cubicCap: String(d.cubic_capacity || d.cubicCap || '0'),
-    rto: d.registered_at || d.rto || 'TRANSPORT DEPARTMENT',
-    emissionNorms: d.norms_type || d.emissionNorms || 'BHARAT STAGE VI',
-    financer: d.financer || ''
+    seating: String(d.seat_capacity || d.vehicleSeatCapacity || d.seating || '5'),
+    stdgSlpr: `${d.standing_capacity || d.vehicleStandingCapacity || 0} / ${d.sleeper_capacity || d.vehicleSleeperCapacity || 0}`,
+    cubicCap: String(d.cubic_capacity || d.vehicleCubicCapacity || d.cubicCap || '0'),
+    rto: rawRto,
+    emissionNorms: d.norms_type || d.normsType || d.emissionNorms || 'BHARAT STAGE VI',
+    financer: rawFinancer
   };
 }
 
