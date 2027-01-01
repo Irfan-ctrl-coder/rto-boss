@@ -1913,7 +1913,6 @@ async function generateVectorPdfBuffer(docType, rcFormat, report) {
   const rightCardX = startX + cardW + gap;
   const cardY = startY;
 
-  // Pure solid black color for dark, sharp font rendering
   const solidBlack = rgb(0, 0, 0);
 
   function splitAddress(addr, maxChars = 38) {
@@ -1958,6 +1957,186 @@ async function generateVectorPdfBuffer(docType, rcFormat, report) {
     </svg>
   `);
 
+  async function renderStateCardLayout(stateCode, frontCandidates, backCandidates) {
+    const stateFullName = STATE_NAMES[stateCode] || stateCode;
+
+    const frontPath = getTemplatePath(frontCandidates);
+    if (frontPath) {
+      const maskedFrontPng = await sharp(frontPath)
+        .resize(1040, 655)
+        .composite([{ input: roundedMask, blend: 'dest-in' }])
+        .png()
+        .toBuffer();
+      const frontImg = await pdfDoc.embedPng(maskedFrontPng);
+      page.drawImage(frontImg, { x: leftCardX, y: cardY, width: cardW, height: cardH });
+    }
+
+    const backPath = getTemplatePath(backCandidates);
+    if (backPath) {
+      const maskedBackPng = await sharp(backPath)
+        .resize(1040, 655)
+        .composite([{ input: roundedMask, blend: 'dest-in' }])
+        .png()
+        .toBuffer();
+      const backImg = await pdfDoc.embedPng(maskedBackPng);
+      page.drawImage(backImg, { x: rightCardX, y: cardY, width: cardW, height: cardH });
+    }
+
+    if (stateCode !== 'KA') {
+      const subTitleText = `Issued by Transport Department, Government of ${stateFullName}`;
+      const subTitleSize = getFittedSize(subTitleText, fontBold, 5.6 * S, 3.8 * S, 170.0 * S);
+      const subTitleWidth = fontBold.widthOfTextAtSize(subTitleText, subTitleSize);
+
+      page.drawText(subTitleText, {
+        x: leftCardX + Math.max(0, (cardW - subTitleWidth) / 2),
+        y: cardY + ((CARD_HEIGHT - 21.0) * S),
+        size: subTitleSize,
+        font: fontBold,
+        color: solidBlack
+      });
+
+      const isCommercial = isCommercialClass(report.vehicleClassFull);
+      const blueBadgeText = isCommercial ? 'TR' : 'NT';
+      const orangeBadgeText = stateCode;
+      const badgeSize = 5.0 * S;
+      const badgeY = cardY + ((CARD_HEIGHT - 12.3) * S);
+
+      const blueW1 = fontBold.widthOfTextAtSize(blueBadgeText, badgeSize);
+      page.drawText(blueBadgeText, {
+        x: leftCardX + (221.0 * S) - (blueW1 / 2),
+        y: badgeY,
+        size: badgeSize,
+        font: fontBold,
+        color: solidBlack
+      });
+
+      const orangeW1 = fontBold.widthOfTextAtSize(orangeBadgeText, badgeSize);
+      page.drawText(orangeBadgeText, {
+        x: leftCardX + (234.0 * S) - (orangeW1 / 2),
+        y: badgeY,
+        size: badgeSize,
+        font: fontBold,
+        color: solidBlack
+      });
+
+      const blueW2 = fontBold.widthOfTextAtSize(blueBadgeText, badgeSize);
+      page.drawText(blueBadgeText, {
+        x: rightCardX + (13.0 * S) - (blueW2 / 2),
+        y: badgeY,
+        size: badgeSize,
+        font: fontBold,
+        color: solidBlack
+      });
+
+      const orangeW2 = fontBold.widthOfTextAtSize(orangeBadgeText, badgeSize);
+      page.drawText(orangeBadgeText, {
+        x: rightCardX + (26.0 * S) - (orangeW2 / 2),
+        y: badgeY,
+        size: badgeSize,
+        font: fontBold,
+        color: solidBlack
+      });
+    }
+
+    const frontData = {
+      regNo: report.regNo,
+      regDate: report.regDate,
+      validUpto: report.validUpto,
+      chassisNo: report.chassisNo,
+      ownerSerial: String(report.ownerSerial || '01').padStart(2, '0'),
+      engineNo: report.engineNo,
+      ownerName: report.owner,
+      swdName: report.swd || 'NA',
+      address: report.address,
+      fuel: report.fuel,
+      emissionNorms: report.emissionNorms || 'BHARAT STAGE VI'
+    };
+
+    Object.entries(newRcFrontLayout).forEach(([key, cfg]) => {
+      const val = frontData[key] || '';
+      if (!val) return;
+
+      const font = cfg.font === 'bold' ? fontBold : fontRegular;
+      const baselineY = CARD_HEIGHT - cfg.yTop;
+
+      if (cfg.multiLine) {
+        const lines = splitAddress(val, 38);
+        lines.slice(0, cfg.maxLines).forEach((line, idx) => {
+          const posX = idx === 1 && cfg.line2X ? cfg.line2X : cfg.x;
+          page.drawText(String(line).trim(), {
+            x: leftCardX + (posX * S),
+            y: cardY + ((baselineY - (idx * cfg.lineHeight)) * S),
+            size: cfg.size * S,
+            font,
+            color: solidBlack
+          });
+        });
+      } else {
+        const textVal = String(val).trim();
+        const fontSize = getFittedSize(textVal, font, cfg.size * S, 3.8 * S, (cfg.maxW || 100) * S);
+        page.drawText(textVal, {
+          x: leftCardX + (cfg.x * S),
+          y: cardY + (baselineY * S),
+          size: fontSize,
+          font,
+          color: solidBlack
+        });
+      }
+    });
+
+    const backData = {
+      vehicleClass: report.vehicleClassFull || 'M-Cycel/Scooter (2WN)',
+      regNo: report.regNo || '',
+      maker: report.maker || '',
+      model: report.model || '',
+      bodyType: report.bodyType || '',
+      seatingCapacity: report.seating ? String(report.seating) : '2',
+      standingCapacity: report.stdgSlpr ? report.stdgSlpr.split('/')[0].trim() : '0',
+      sleeperCapacity: '0',
+      mfgDate: report.mfgDate || '',
+      unladenWeight: report.unladenWt ? String(report.unladenWt) : '109',
+      ladenWeight: report.ladenWt ? String(report.ladenWt) : '239',
+      grossWeight: '0',
+      cylinders: report.cylinders ? String(report.cylinders) : '1',
+      cubicCapacity: report.cubicCap ? String(report.cubicCap) : '109.7',
+      horsePower: report.horsePower ? String(report.horsePower) : '7.37',
+      wheelbase: report.wheelBase ? String(report.wheelBase) : '1275',
+      financer: report.financer || '',
+      rtoAuthority: report.rto || 'CHICKABALLAPURA RTO'
+    };
+
+    Object.entries(newRcBackLayout).forEach(([key, cfg]) => {
+      const val = backData[key] || '';
+      if (!val) return;
+
+      const font = cfg.font === 'bold' ? fontBold : fontRegular;
+      const baselineY = CARD_HEIGHT - cfg.yTop;
+      const textVal = String(val).trim();
+      const fontSize = getFittedSize(textVal, font, cfg.size * S, 3.8 * S, (cfg.maxW || 100) * S);
+
+      if (cfg.rightAnchor) {
+        const textWidth = font.widthOfTextAtSize(textVal, fontSize);
+        page.drawText(textVal, {
+          x: rightCardX + ((cfg.x * S) - textWidth),
+          y: cardY + (baselineY * S),
+          size: fontSize,
+          font,
+          color: solidBlack
+        });
+      } else {
+        page.drawText(textVal, {
+          x: rightCardX + (cfg.x * S),
+          y: cardY + (baselineY * S),
+          size: fontSize,
+          font,
+          color: solidBlack
+        });
+      }
+    });
+  }
+
+  const rcStateCode = String(report.regNo || 'KA').substring(0, 2).toUpperCase();
+
   if (docType === 'DL') {
     const isOldDl = (rcFormat === 'OLD');
 
@@ -1987,9 +2166,6 @@ async function generateVectorPdfBuffer(docType, rcFormat, report) {
     }
 
     if (isOldDl) {
-      // 1. FRONT CARD (LEFT) -> CLEAN BACKGROUND TEMPLATE ONLY (NO TEXT/PHOTO)
-
-      // 2. BACK CARD (RIGHT) -> PROFILE PHOTO PLACEMENT (Shifted Left)
       if (report.profileImage && typeof report.profileImage === 'string' && report.profileImage.length > 200) {
         try {
           const cleanBase64 = report.profileImage.replace(/^data:image\/\w+;base64,/, '').trim();
@@ -2000,9 +2176,9 @@ async function generateVectorPdfBuffer(docType, rcFormat, report) {
               .png()
               .toBuffer();
             const embeddedPhoto = await pdfDoc.embedPng(photoPng);
-        page.drawImage(embeddedPhoto, {
-              x: rightCardX + (5* S), // Moved left
-              y: cardY + ((CARD_HEIGHT - 90) * S), // Moved up from 105.0 to 98.0
+            page.drawImage(embeddedPhoto, {
+              x: rightCardX + (5 * S),
+              y: cardY + ((CARD_HEIGHT - 90) * S),
               width: 36.0 * S,
               height: 50.0 * S
             });
@@ -2051,7 +2227,6 @@ async function generateVectorPdfBuffer(docType, rcFormat, report) {
         }
       });
 
-   // COV Table updated for Old DL (Code & Date only - no category/NT)
       if (report.covList && Array.isArray(report.covList)) {
         for (let idx = 0; idx < Math.min(report.covList.length, 5); idx++) {
           const cov = report.covList[idx];
@@ -2086,9 +2261,7 @@ async function generateVectorPdfBuffer(docType, rcFormat, report) {
         font: fontBold,
         color: solidBlack
       });
-    }
-
-  else {
+    } else {
       const dlStateCode = String(report.dlNo || 'KA').replace(/[^A-Z]/g, '').substring(0, 2).toUpperCase() || 'KA';
       const dlStateFullName = STATE_NAMES[dlStateCode] || 'KARNATAKA';
 
@@ -2258,7 +2431,7 @@ async function generateVectorPdfBuffer(docType, rcFormat, report) {
         let autoIconImg = null;
         let busIconImg = null;
 
-      try {
+        try {
           if (PNG_ICONS.CAR) carIconImg = await pdfDoc.embedPng(PNG_ICONS.CAR);
           if (PNG_ICONS.BIKE) bikeIconImg = await pdfDoc.embedPng(PNG_ICONS.BIKE);
           if (PNG_ICONS.LORRY) lorryIconImg = await pdfDoc.embedPng(PNG_ICONS.LORRY);
@@ -2374,191 +2547,22 @@ async function generateVectorPdfBuffer(docType, rcFormat, report) {
         color: solidBlack
       });
     }
-
+  } else if (rcStateCode === 'TN') {
+    await renderStateCardLayout(
+      'TN',
+      ['tn_rc_front.png', 'national_rc_front.png', 'new_rc_front.png', 'new_rc.png'],
+      ['tn_rc_back.png', 'national_rc_back.png', 'new_rc_back.png']
+    );
   } else if (rcFormat === 'NEW') {
-    const stateCode = (report.regNo || 'KA').substring(0, 2).toUpperCase();
-    const isKA = stateCode === 'KA';
-    const stateFullName = STATE_NAMES[stateCode] || 'KARNATAKA';
+    const isKA = rcStateCode === 'KA';
+    const frontCandidates = isKA
+      ? ['new_rc_front.png', 'new_rc_.png', 'new_rc.png']
+      : ['national_rc_front.png', 'new_rc_front.png', 'new_rc.png'];
+    const backCandidates = isKA
+      ? ['new_rc_back.png', 'new_rc_back_.png']
+      : ['national_rc_back.png', 'new_rc_back.png', 'new_rc_back_.png'];
 
-    const frontCandidates = isKA ? ['new_rc_front.png', 'new_rc_.png', 'new_rc.png'] : ['national_rc_front.png', 'new_rc_front.png', 'new_rc.png'];
-    const frontPath = getTemplatePath(frontCandidates);
-
-    if (frontPath) {
-      const maskedFrontPng = await sharp(frontPath)
-        .resize(1040, 655)
-        .composite([{ input: roundedMask, blend: 'dest-in' }])
-        .png()
-        .toBuffer();
-      const frontImg = await pdfDoc.embedPng(maskedFrontPng);
-      page.drawImage(frontImg, { x: leftCardX, y: cardY, width: cardW, height: cardH });
-    }
-
-    const backCandidates = isKA ? ['new_rc_back.png', 'new_rc_back_.png'] : ['national_rc_back.png', 'new_rc_back.png', 'new_rc_back_.png'];
-    const backPath = getTemplatePath(backCandidates);
-
-    if (backPath) {
-      const maskedBackPng = await sharp(backPath)
-        .resize(1040, 655)
-        .composite([{ input: roundedMask, blend: 'dest-in' }])
-        .png()
-        .toBuffer();
-      const backImg = await pdfDoc.embedPng(maskedBackPng);
-      page.drawImage(backImg, { x: rightCardX, y: cardY, width: cardW, height: cardH });
-    }
-
-    if (!isKA) {
-      const subTitleText = `Issued by Transport Department, Government of ${stateFullName}`;
-      const subTitleSize = getFittedSize(subTitleText, fontBold, 5.6 * S, 3.8 * S, 170.0 * S);
-      const subTitleWidth = fontBold.widthOfTextAtSize(subTitleText, subTitleSize);
-
-      page.drawText(subTitleText, {
-        x: leftCardX + Math.max(0, (cardW - subTitleWidth) / 2),
-        y: cardY + ((CARD_HEIGHT - 21.0) * S),
-        size: subTitleSize,
-        font: fontBold,
-        color: solidBlack
-      });
-
-      const isCommercial = isCommercialClass(report.vehicleClassFull);
-      const blueBadgeText = isCommercial ? 'TR' : 'NT';
-      const orangeBadgeText = stateCode;
-      const badgeSize = 5.0 * S;
-      const badgeY = cardY + ((CARD_HEIGHT - 12.3) * S);
-
-      const blueW1 = fontBold.widthOfTextAtSize(blueBadgeText, badgeSize);
-      page.drawText(blueBadgeText, {
-        x: leftCardX + (221.0 * S) - (blueW1 / 2),
-        y: badgeY,
-        size: badgeSize,
-        font: fontBold,
-        color: solidBlack
-      });
-
-      const orangeW1 = fontBold.widthOfTextAtSize(orangeBadgeText, badgeSize);
-      page.drawText(orangeBadgeText, {
-        x: leftCardX + (234.0 * S) - (orangeW1 / 2),
-        y: badgeY,
-        size: badgeSize,
-        font: fontBold,
-        color: solidBlack
-      });
-
-      const blueW2 = fontBold.widthOfTextAtSize(blueBadgeText, badgeSize);
-      page.drawText(blueBadgeText, {
-        x: rightCardX + (13.0 * S) - (blueW2 / 2),
-        y: badgeY,
-        size: badgeSize,
-        font: fontBold,
-        color: solidBlack
-      });
-
-      const orangeW2 = fontBold.widthOfTextAtSize(orangeBadgeText, badgeSize);
-      page.drawText(orangeBadgeText, {
-        x: rightCardX + (26.0 * S) - (orangeW2 / 2),
-        y: badgeY,
-        size: badgeSize,
-        font: fontBold,
-        color: solidBlack
-      });
-    }
-
-    const frontData = {
-      regNo: report.regNo,
-      regDate: report.regDate,
-      validUpto: report.validUpto,
-      chassisNo: report.chassisNo,
-      ownerSerial: String(report.ownerSerial || '01').padStart(2, '0'),
-      engineNo: report.engineNo,
-      ownerName: report.owner,
-      swdName: report.swd || 'NA',
-      address: report.address,
-      fuel: report.fuel,
-      emissionNorms: report.emissionNorms || 'BHARAT STAGE VI'
-    };
-
-    Object.entries(newRcFrontLayout).forEach(([key, cfg]) => {
-      const val = frontData[key] || '';
-      if (!val) return;
-
-      const font = cfg.font === 'bold' ? fontBold : fontRegular;
-      const textColor = cfg.font === 'bold' ? solidBlack : solidBlack;
-      const baselineY = CARD_HEIGHT - cfg.yTop;
-
-      if (cfg.multiLine) {
-        const lines = splitAddress(val, 38);
-        lines.slice(0, cfg.maxLines).forEach((line, idx) => {
-          const posX = idx === 1 && cfg.line2X ? cfg.line2X : cfg.x;
-          page.drawText(String(line).trim(), {
-            x: leftCardX + (posX * S),
-            y: cardY + ((baselineY - (idx * cfg.lineHeight)) * S),
-            size: cfg.size * S,
-            font,
-            color: textColor
-          });
-        });
-      } else {
-        const textVal = String(val).trim();
-        const fontSize = getFittedSize(textVal, font, cfg.size * S, 3.8 * S, (cfg.maxW || 100) * S);
-        page.drawText(textVal, {
-          x: leftCardX + (cfg.x * S),
-          y: cardY + (baselineY * S),
-          size: fontSize,
-          font,
-          color: textColor
-        });
-      }
-    });
-
-    const backData = {
-      vehicleClass: report.vehicleClassFull || 'M-Cycel/Scooter (2WN)',
-      regNo: report.regNo || '',
-      maker: report.maker || '',
-      model: report.model || '',
-      bodyType: report.bodyType || '',
-      seatingCapacity: report.seating ? String(report.seating) : '2',
-      standingCapacity: report.stdgSlpr ? report.stdgSlpr.split('/')[0].trim() : '0',
-      sleeperCapacity: '0',
-      mfgDate: report.mfgDate || '',
-      unladenWeight: report.unladenWt ? String(report.unladenWt) : '109',
-      ladenWeight: report.ladenWt ? String(report.ladenWt) : '239',
-      grossWeight: '0',
-      cylinders: report.cylinders ? String(report.cylinders) : '1',
-      cubicCapacity: report.cubicCap ? String(report.cubicCap) : '109.7',
-      horsePower: report.horsePower ? String(report.horsePower) : '7.37',
-      wheelbase: report.wheelBase ? String(report.wheelBase) : '1275',
-      financer: report.financer || '',
-      rtoAuthority: report.rto || 'CHICKABALLAPURA RTO'
-    };
-
-    Object.entries(newRcBackLayout).forEach(([key, cfg]) => {
-      const val = backData[key] || '';
-      if (!val) return;
-
-      const font = cfg.font === 'bold' ? fontBold : fontRegular;
-      const baselineY = CARD_HEIGHT - cfg.yTop;
-      const textVal = String(val).trim();
-      const fontSize = getFittedSize(textVal, font, cfg.size * S, 3.8 * S, (cfg.maxW || 100) * S);
-
-      if (cfg.rightAnchor) {
-        const textWidth = font.widthOfTextAtSize(textVal, fontSize);
-        page.drawText(textVal, {
-          x: rightCardX + ((cfg.x * S) - textWidth),
-          y: cardY + (baselineY * S),
-          size: fontSize,
-          font,
-          color: solidBlack
-        });
-      } else {
-        page.drawText(textVal, {
-          x: rightCardX + (cfg.x * S),
-          y: cardY + (baselineY * S),
-          size: fontSize,
-          font,
-          color: solidBlack
-        });
-      }
-    });
-
+    await renderStateCardLayout(rcStateCode, frontCandidates, backCandidates);
   } else {
     const frontImgPath = path.join(__dirname, 'public', 'assets', 'templates', 'ka_front_hd.png');
     if (fs.existsSync(frontImgPath)) {
