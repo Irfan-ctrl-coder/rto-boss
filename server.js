@@ -1088,7 +1088,7 @@ const tnRcBackLayout = {
   cubicCapacity: { x: 64.0, yTop: 124.5, size: 6.0, font: 'regular', maxW: 25 },
   horsePower: { x: 104.0, yTop: 124.5, size: 6.0, font: 'regular', maxW: 25 },
   wheelbase: { x: 166.0, yTop: 124.5, size: 6.0, font: 'regular', maxW: 35 },
-  financer: { x: 58.0, yTop: 124.5, size: 5.5, font: 'regular', maxW: 110 },
+  financer: { x: 58.0, yTop: 139.5, size: 5.5, font: 'regular', maxW: 110 },
   rtoAuthority: { x: 236.0, yTop: 149.5, size: 5.5, font: 'regular', maxW: 100, rightAnchor: true }
 };
 
