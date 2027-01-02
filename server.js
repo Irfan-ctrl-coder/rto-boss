@@ -242,7 +242,6 @@ setInterval(async () => {
   } catch (err) {}
 }, 10 * 60 * 1000);
 
-
 function loadIconBuffer(fileName) {
   const p = path.join(__dirname, 'public', 'assets', 'templates', fileName);
   if (fs.existsSync(p)) {
@@ -273,7 +272,7 @@ function maskEvenly(str) {
   if (!str) return '••••••••';
   const clean = String(str).trim();
   if (clean.length <= 4) return '•'.repeat(clean.length);
-  
+
   const chars = clean.split('');
   const masked = chars.map((char, index) => {
     if (char === ' ' || char === '-' || char === '/') return char;
@@ -282,7 +281,7 @@ function maskEvenly(str) {
     }
     return char;
   });
-  
+
   let result = masked.join('');
   if (result.length > 6) {
     const start = result.slice(0, 2);
@@ -298,14 +297,14 @@ function resolveVehicleTier(vClass, bodyType) {
   const b = String(bodyType || '').toUpperCase();
 
   if (
-    c.includes('2W') || c.includes('CYCLE') || c.includes('SCOOTER') || 
+    c.includes('2W') || c.includes('CYCLE') || c.includes('SCOOTER') ||
     c.includes('M-CYCLE') || c.includes('MOTORCYCLE') || b.includes('SOLO')
   ) {
     return '2-Wheeler';
   }
 
   if (
-    c.includes('3W') || c.includes('THREE') || c.includes('AUTO') || 
+    c.includes('3W') || c.includes('THREE') || c.includes('AUTO') ||
     c.includes('RICKSHAW') || c.includes('3 WHEELER')
   ) {
     return '3-Wheeler';
@@ -544,7 +543,7 @@ async function verifyPassword(password, storedPassword) {
 
 async function findCustomerByToken(token) {
   if (!token) return null;
-  
+
   for (const customer of customers.values()) {
     if (!customer || !customer.sessionToken) continue;
     if (safeEqual(customer.sessionToken, token)) {
@@ -1056,6 +1055,43 @@ const newRcBackLayout = {
   rtoAuthority: { x: 236.0, yTop: 149.5, size: 5.5, font: 'regular', maxW: 100, rightAnchor: true }
 };
 
+// Dedicated Tamil Nadu (TN) coordinates so National / KA layouts are never affected
+const tnRcFrontLayout = {
+  regNo: { x: 62.0, yTop: 45.0, size: 6.5, font: 'bold', maxW: 65 },
+  regDate: { x: 132.0, yTop: 45.0, size: 6.5, font: 'bold', maxW: 55 },
+  validUpto: { x: 195.0, yTop: 45.0, size: 6.5, font: 'bold', maxW: 55 },
+  chassisNo: { x: 60.7, yTop: 60.5, size: 6.5, font: 'regular', maxW: 140 },
+  ownerSerial: { x: 217.0, yTop: 60.0, size: 6.8, font: 'bold', maxW: 15 },
+  engineNo: { x: 60.7, yTop: 82.0, size: 6.5, font: 'regular', maxW: 140 },
+  ownerName: { x: 60.7, yTop: 100.0, size: 6.5, font: 'regular', maxW: 140 },
+  swdName: { x: 60.7, yTop: 119.5, size: 6.5, font: 'regular', maxW: 140 },
+  fuel: { x: 3.5, yTop: 120.5, size: 6.5, font: 'regular', maxW: 55 },
+  emissionNorms: { x: 1.0, yTop: 135.5, size: 5.5, font: 'regular', maxW: 52 },
+  address: { x: 56.7, line2X: 56.7, yTop: 136.5, size: 5.8, font: 'regular', multiLine: true, maxLines: 3, lineHeight: 5.8, maxW: 180 }
+};
+
+const tnRcBackLayout = {
+  vehicleClass: { x: 101.0, yTop: 13.5, size: 6.0, font: 'regular', maxW: 120 },
+  regNo: { x: 10.0, yTop: 32.5, size: 6.0, font: 'regular', maxW: 40 },
+  maker: { x: 58.0, yTop: 32.5, size: 6.0, font: 'regular', maxW: 175 },
+  model: { x: 58.0, yTop: 47.0, size: 6.0, font: 'regular', maxW: 175 },
+  colour: { x: 58.0, yTop: 57.5, size: 6.0, font: 'regular', maxW: 120 },
+  bodyType: { x: 58.0, yTop: 72.0, size: 6.0, font: 'regular', maxW: 175 },
+  seatingCapacity: { x: 60.0, yTop: 88.5, size: 6.0, font: 'regular', maxW: 15 },
+  standingCapacity: { x: 104.0, yTop: 88.5, size: 6.0, font: 'regular', maxW: 15 },
+  sleeperCapacity: { x: 138.0, yTop: 88.5, size: 6.0, font: 'regular', maxW: 15 },
+  mfgDate: { x: 10.0, yTop: 105.5, size: 6.0, font: 'regular', maxW: 35 },
+  unladenWeight: { x: 64.0, yTop: 105.5, size: 6.0, font: 'regular', maxW: 20 },
+  ladenWeight: { x: 94.0, yTop: 105.5, size: 6.0, font: 'regular', maxW: 20 },
+  grossWeight: { x: 126.0, yTop: 105.5, size: 6.0, font: 'regular', maxW: 20 },
+  cylinders: { x: 18.0, yTop: 124.5, size: 6.0, font: 'regular', maxW: 25 },
+  cubicCapacity: { x: 64.0, yTop: 124.5, size: 6.0, font: 'regular', maxW: 25 },
+  horsePower: { x: 104.0, yTop: 124.5, size: 6.0, font: 'regular', maxW: 25 },
+  wheelbase: { x: 166.0, yTop: 124.5, size: 6.0, font: 'regular', maxW: 35 },
+  financer: { x: 58.0, yTop: 124.5, size: 5.5, font: 'regular', maxW: 110 },
+  rtoAuthority: { x: 236.0, yTop: 149.5, size: 5.5, font: 'regular', maxW: 100, rightAnchor: true }
+};
+
 const oldDlBackLayout = {
   dlNo: { x: 57.0, yTop: 13.0, size: 6.8, font: 'bold', maxW: 130 },
   doi: { x: 150.0, yTop: 11.0, size: 6.5, font: 'bold', maxW: 65 },
@@ -1526,7 +1562,6 @@ app.post('/api/admin/direct-download', async (req, res) => {
     res.send(pdfBuffer);
   } catch (err) {
     console.error("[Direct Download PDF Error]:", err);
-    console.error("[Direct Download PDF Error]:", err);
     res.status(500).json({ error: 'PDF generation failed: ' + err.message });
   }
 });
@@ -1890,7 +1925,7 @@ app.post('/api/bank-webhook', async (req, res) => {
     return res.status(500).json({ error: err.message });
   }
 });
- 
+
 async function generateVectorPdfBuffer(docType, rcFormat, report) {
   const pdfDoc = await PDFDocument.create();
   const page = pdfDoc.addPage([595.28, 841.89]);
@@ -1957,8 +1992,10 @@ async function generateVectorPdfBuffer(docType, rcFormat, report) {
     </svg>
   `);
 
-  async function renderStateCardLayout(stateCode, frontCandidates, backCandidates) {
+  async function renderStateCardLayout(stateCode, frontCandidates, backCandidates, customLayouts = {}) {
     const stateFullName = STATE_NAMES[stateCode] || stateCode;
+    const frontLayout = customLayouts.frontLayout || newRcFrontLayout;
+    const backLayout = customLayouts.backLayout || newRcBackLayout;
 
     const frontPath = getTemplatePath(frontCandidates);
     if (frontPath) {
@@ -2003,7 +2040,7 @@ async function generateVectorPdfBuffer(docType, rcFormat, report) {
 
       const blueW1 = fontBold.widthOfTextAtSize(blueBadgeText, badgeSize);
       page.drawText(blueBadgeText, {
-        x: leftCardX + (221.0 * S) - (blueW1 / 2),
+        x: leftCardX + (215.0 * S) - (blueW1 / 2),
         y: badgeY,
         size: badgeSize,
         font: fontBold,
@@ -2012,7 +2049,7 @@ async function generateVectorPdfBuffer(docType, rcFormat, report) {
 
       const orangeW1 = fontBold.widthOfTextAtSize(orangeBadgeText, badgeSize);
       page.drawText(orangeBadgeText, {
-        x: leftCardX + (234.0 * S) - (orangeW1 / 2),
+        x: leftCardX + (230.0* S) - (orangeW1 / 2),
         y: badgeY,
         size: badgeSize,
         font: fontBold,
@@ -2030,7 +2067,7 @@ async function generateVectorPdfBuffer(docType, rcFormat, report) {
 
       const orangeW2 = fontBold.widthOfTextAtSize(orangeBadgeText, badgeSize);
       page.drawText(orangeBadgeText, {
-        x: rightCardX + (26.0 * S) - (orangeW2 / 2),
+        x: rightCardX + (26 * S) - (orangeW2 / 2),
         y: badgeY,
         size: badgeSize,
         font: fontBold,
@@ -2052,7 +2089,7 @@ async function generateVectorPdfBuffer(docType, rcFormat, report) {
       emissionNorms: report.emissionNorms || 'BHARAT STAGE VI'
     };
 
-    Object.entries(newRcFrontLayout).forEach(([key, cfg]) => {
+    Object.entries(frontLayout).forEach(([key, cfg]) => {
       const val = frontData[key] || '';
       if (!val) return;
 
@@ -2089,6 +2126,7 @@ async function generateVectorPdfBuffer(docType, rcFormat, report) {
       regNo: report.regNo || '',
       maker: report.maker || '',
       model: report.model || '',
+      colour: report.color || '',
       bodyType: report.bodyType || '',
       seatingCapacity: report.seating ? String(report.seating) : '2',
       standingCapacity: report.stdgSlpr ? report.stdgSlpr.split('/')[0].trim() : '0',
@@ -2105,7 +2143,7 @@ async function generateVectorPdfBuffer(docType, rcFormat, report) {
       rtoAuthority: report.rto || 'CHICKABALLAPURA RTO'
     };
 
-    Object.entries(newRcBackLayout).forEach(([key, cfg]) => {
+    Object.entries(backLayout).forEach(([key, cfg]) => {
       const val = backData[key] || '';
       if (!val) return;
 
@@ -2551,7 +2589,8 @@ async function generateVectorPdfBuffer(docType, rcFormat, report) {
     await renderStateCardLayout(
       'TN',
       ['tn_rc_front.png', 'national_rc_front.png', 'new_rc_front.png', 'new_rc.png'],
-      ['tn_rc_back.png', 'national_rc_back.png', 'new_rc_back.png']
+      ['tn_rc_back.png', 'national_rc_back.png', 'new_rc_back.png'],
+      { frontLayout: tnRcFrontLayout, backLayout: tnRcBackLayout }
     );
   } else if (rcFormat === 'NEW') {
     const isKA = rcStateCode === 'KA';
